@@ -7,6 +7,10 @@ check() {
     return 255
 }
 
+_analyze_applets() {
+    grep --binary-files=text -oP '\K(\[\x00\[\[\x00.+)(?=\x00\x00BusyBox)' -U "$1" | sed 's|\x00|\n|g'
+}
+
 # This module installs busybox and its applet symlinks before the base dracut
 # module. Later modules that call inst_multiple for names busybox provides will
 # see the symlinks already in $initdir and skip the install. Modules that
@@ -15,7 +19,7 @@ check() {
 
 # called by dracut
 install() {
-    local _i _path _busybox
+    local _i _path _busybox _busybox_output
     local _dstdir="${dstdir:-"$initdir"}"
     local _progs=()
     _busybox=$(find_binary busybox)
@@ -23,7 +27,13 @@ install() {
 
     # do not depend on CONFIG_FEATURE_INSTALLER
     # install busybox symlinks manually
-    for _i in $($_busybox --list); do
+    if ! $_busybox true 2>/dev/null; then
+        _busybox_output="$(_analyze_applets "${_dstdir}/usr/bin/busybox")"
+    else
+        _busybox_output="$("${_dstdir}/usr/bin/busybox" --list)"
+    fi
+
+    for _i in ${_busybox_output}; do
         [[ ${_i} == busybox ]] && continue
         _progs+=("${_i}")
     done
